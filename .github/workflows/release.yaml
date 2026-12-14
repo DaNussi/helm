@@ -1,0 +1,143 @@
+name: Release
+
+# Release a chart by pushing a tag named `<chart>-<version>`, e.g. `hello-world-0.1.0`.
+# The version must match `version` in charts/<chart>/Chart.yaml.
+on:
+  push:
+    tags:
+      - "*-[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: write   # create GitHub release, push gh-pages
+  packages: write   # push OCI charts to ghcr.io
+  id-token: write   # keyless cosign signing
+
+concurrency:
+  group: release-gh-pages
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: azure/setup-helm@v4
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Parse tag
+        id: tag
+        run: |
+          if [[ ! "$TAG" =~ ^(.+)-([0-9]+\.[0-9]+\.[0-9]+.*)$ ]]; then
+            echo "::error::Tag '$TAG' does not match <chart>-<semver>"; exit 1
+          fi
+          chart="${BASH_REMATCH[1]}"
+          version="${BASH_REMATCH[2]}"
+          chart_dir="charts/$chart"
+          [[ -f "$chart_dir/Chart.yaml" ]] || { echo "::error::$chart_dir/Chart.yaml not found"; exit 1; }
+          chart_version=$(yq '.version' "$chart_dir/Chart.yaml")
+          if [[ "$chart_version" != "$version" ]]; then
+            echo "::error::Tag version $version != Chart.yaml version $chart_version"; exit 1
+          fi
+          echo "chart=$chart" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dir=$chart_dir" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts" >> "$GITHUB_OUTPUT"
+
+      - name: Package chart
+        id: package
+        run: |
+          mkdir -p .dist
+          helm dependency build "${{ steps.tag.outputs.dir }}"
+          helm package "${{ steps.tag.outputs.dir }}" --destination .dist
+          echo "file=.dist/${{ steps.tag.outputs.chart }}-${{ steps.tag.outputs.version }}.tgz" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          description=$(yq '.description' "${{ steps.tag.outputs.dir }}/Chart.yaml")
+          gh release create "$TAG" "${{ steps.package.outputs.file }}" \
+            --title "$TAG" \
+            --notes "$description" \
+            --generate-notes
+
+      - name: Push chart to ghcr.io (OCI)
+        id: oci
+        run: |
+          echo "${{ github.token }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          out=$(helm push "${{ steps.package.outputs.file }}" "oci://${{ steps.tag.outputs.registry }}" 2>&1)
+          echo "$out"
+          digest=$(echo "$out" | grep -oE 'sha256:[a-f0-9]{64}' | head -1)
+          [[ -n "$digest" ]] || { echo "::error::Could not determine pushed digest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Sign OCI chart with cosign (keyless)
+        run: |
+          echo "${{ github.token }}" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
+          cosign sign --yes "${{ steps.tag.outputs.registry }}/${{ steps.tag.outputs.chart }}@${{ steps.oci.outputs.digest }}"
+
+      - name: Update Helm repository index on gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git worktree add .gh-pages origin/gh-pages
+            git -C .gh-pages checkout -B gh-pages
+          else
+            git worktree add --detach .gh-pages
+            git -C .gh-pages checkout --orphan gh-pages
+            git -C .gh-pages rm -rf --quiet .
+          fi
+
+          download_url="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG"
+          mkdir -p .index
+          cp "${{ steps.package.outputs.file }}" .index/
+          if [[ -f .gh-pages/index.yaml ]]; then
+            helm repo index .index --url "$download_url" --merge .gh-pages/index.yaml
+          else
+            helm repo index .index --url "$download_url"
+          fi
+          cp .index/index.yaml .gh-pages/index.yaml
+          cp artifacthub-repo.yml .gh-pages/artifacthub-repo.yml
+
+          cat > .gh-pages/README.md <<README
+          # Helm charts
+
+          \`\`\`sh
+          helm repo add danussi $PAGES_URL
+          helm repo update
+          \`\`\`
+          README
+
+          cd .gh-pages
+          git add index.yaml artifacthub-repo.yml README.md
+          git commit -m "Release $TAG"
+          git push origin gh-pages
+
+      - name: Summary
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### Released \`${{ steps.tag.outputs.chart }}\` ${{ steps.tag.outputs.version }}
+
+          **Helm repo**
+          \`\`\`sh
+          helm repo add danussi $PAGES_URL
+          helm install my-release danussi/${{ steps.tag.outputs.chart }} --version ${{ steps.tag.outputs.version }}
+          \`\`\`
+
+          **OCI**
+          \`\`\`sh
+          helm install my-release oci://${{ steps.tag.outputs.registry }}/${{ steps.tag.outputs.chart }} --version ${{ steps.tag.outputs.version }}
+          cosign verify ${{ steps.tag.outputs.registry }}/${{ steps.tag.outputs.chart }}@${{ steps.oci.outputs.digest }} \\
+            --certificate-identity-regexp '^https://github.com/${{ github.repository }}/' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          \`\`\`
+          EOF

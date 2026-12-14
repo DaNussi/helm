@@ -1,0 +1,4 @@
+.dist/
+.index/
+.gh-pages/
+*.tgz

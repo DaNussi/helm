@@ -1,0 +1,6 @@
+# chart-testing configuration - https://github.com/helm/chart-testing
+target-branch: main
+chart-dirs:
+  - charts
+check-version-increment: true
+validate-maintainers: false

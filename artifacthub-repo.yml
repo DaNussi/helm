@@ -1,0 +1,9 @@
+# Artifact Hub repository metadata - https://artifacthub.io/docs/topics/repositories/
+# The release workflow publishes this file to the root of the gh-pages branch.
+#
+# After adding the repository on https://artifacthub.io (URL: https://danussi.github.io/helm),
+# paste the repository ID here to get the "Verified Publisher" badge.
+repositoryID: ""
+# owners:
+#   - name: DaNussi
+#     email: you@example.com
