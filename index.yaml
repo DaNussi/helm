@@ -1,0 +1,28 @@
+apiVersion: v1
+entries:
+  hello-world:
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: Initial release
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    appVersion: 1.16.0
+    created: "2026-12-14T18:38:31.06053545Z"
+    description: A hello-world Helm chart deploying a simple nginx web server.
+    digest: 2318798da25bc24e6ececb819fd26aeab10862785feef44031a99d9e7d9e255e
+    home: https://github.com/DaNussi/helm
+    keywords:
+    - hello-world
+    - nginx
+    maintainers:
+    - name: DaNussi
+      url: https://github.com/DaNussi
+    name: hello-world
+    sources:
+    - https://github.com/DaNussi/helm/tree/main/charts/hello-world
+    type: application
+    urls:
+    - https://github.com/DaNussi/helm/releases/download/hello-world-0.1.0/hello-world-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-14T18:38:31.058953263Z"
