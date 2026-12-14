@@ -83,6 +83,40 @@ jobs:
           echo "${{ github.token }}" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
           cosign sign --yes "${{ steps.tag.outputs.registry }}/${{ steps.tag.outputs.chart }}@${{ steps.oci.outputs.digest }}"
 
+      # Optional: also push to a self-hosted OCI registry.
+      # Configure in Settings -> Secrets and variables -> Actions:
+      #   variable REGISTRY_URL       e.g. registry.example.com/charts  (no oci:// prefix)
+      #   secret   REGISTRY_USERNAME
+      #   secret   REGISTRY_PASSWORD
+      - name: Push chart to self-hosted registry (OCI)
+        id: custom-oci
+        if: vars.REGISTRY_URL != ''
+        env:
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: |
+          registry="${REGISTRY_URL#oci://}"
+          registry="${registry%/}"
+          host="${registry%%/*}"
+          echo "$REGISTRY_PASSWORD" | helm registry login "$host" -u "$REGISTRY_USERNAME" --password-stdin
+          out=$(helm push "${{ steps.package.outputs.file }}" "oci://$registry" 2>&1)
+          echo "$out"
+          digest=$(echo "$out" | grep -oE 'sha256:[a-f0-9]{64}' | head -1)
+          [[ -n "$digest" ]] || { echo "::error::Could not determine pushed digest"; exit 1; }
+          echo "ref=$registry/${{ steps.tag.outputs.chart }}" >> "$GITHUB_OUTPUT"
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Sign self-hosted registry chart with cosign (keyless)
+        if: steps.custom-oci.outcome == 'success'
+        env:
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: |
+          echo "$REGISTRY_PASSWORD" | cosign login "${{ steps.custom-oci.outputs.host }}" -u "$REGISTRY_USERNAME" --password-stdin
+          cosign sign --yes "${{ steps.custom-oci.outputs.ref }}@${{ steps.custom-oci.outputs.digest }}"
+
       - name: Update Helm repository index on gh-pages
         run: |
           git config user.name "github-actions[bot]"
@@ -141,3 +175,12 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           \`\`\`
           EOF
+          if [[ -n "${{ steps.custom-oci.outputs.ref }}" ]]; then
+            cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+
+          **Self-hosted registry**
+          \`\`\`sh
+          helm install my-release oci://${{ steps.custom-oci.outputs.ref }} --version ${{ steps.tag.outputs.version }}
+          \`\`\`
+          EOF
+          fi
