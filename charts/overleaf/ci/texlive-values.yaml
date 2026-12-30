@@ -1,0 +1,5 @@
+texlive:
+  enabled: true
+  scheme: scheme-small
+  extraPackages: [collection-langgerman]
+  timeZone: Europe/Vienna

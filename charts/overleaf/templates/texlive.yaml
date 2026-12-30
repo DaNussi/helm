@@ -1,0 +1,73 @@
+{{- if .Values.texlive.enabled }}
+{{- $fullname := include "overleaf.fullname" . }}
+{{- if not .Values.texlive.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullname }}-texlive
+  labels:
+    {{- include "overleaf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: texlive
+  {{- if or .Values.texlive.persistence.annotations .Values.texlive.persistence.retainOnUninstall }}
+  annotations:
+    {{- if .Values.texlive.persistence.retainOnUninstall }}
+    helm.sh/resource-policy: keep
+    {{- end }}
+    {{- with .Values.texlive.persistence.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  accessModes:
+    - {{ .Values.texlive.persistence.accessMode }}
+  {{- with .Values.texlive.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.texlive.persistence.size }}
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-texlive
+  labels:
+    {{- include "overleaf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: texlive
+data:
+  update-texlive.sh: |
+    {{- .Files.Get "files/update-texlive.sh" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullname }}-texlive-update
+  labels:
+    {{- include "overleaf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: texlive
+spec:
+  schedule: {{ .Values.texlive.schedule | quote }}
+  {{- with .Values.texlive.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: {{ .Values.texlive.job.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.texlive.job.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      {{- include "overleaf.texlive.jobSpec" . | nindent 6 }}
+---
+# Runs the same script once after install (and whenever its spec changes - the name contains a hash, Job specs
+# are immutable) so Overleaf doesn't wait for the first scheduled run. Concurrent runs are serialized by a lock.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-texlive-init-%s" ($fullname | trunc 40 | trimSuffix "-") (include "overleaf.texlive.jobSpec" . | sha256sum | trunc 8) }}
+  labels:
+    {{- include "overleaf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: texlive
+spec:
+  {{- include "overleaf.texlive.jobSpec" . | nindent 2 }}
+{{- end }}

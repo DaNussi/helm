@@ -1,0 +1,22 @@
+# chart-testing: external MongoDB and Redis, Ingress, SMTP
+mongodb:
+  enabled: false
+  externalUrl: mongodb://mongo.example.svc:27017/sharelatex?replicaSet=rs0
+redis:
+  mode: external
+  external:
+    host: redis.example.svc
+    password: secret
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - overleaf.example.com
+email:
+  fromAddress: overleaf@example.com
+  smtp:
+    host: smtp.example.com
+    user: overleaf
+    password: secret
+persistence:
+  retainOnUninstall: false

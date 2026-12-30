@@ -1,0 +1,392 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "overleaf.fullname" . }}
+  labels:
+    {{- include "overleaf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: overleaf
+spec:
+  # Overleaf Community Edition does not support horizontal scaling.
+  replicas: 1
+  # The data volume is ReadWriteOnce: stop the old pod before starting the new one.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "overleaf.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: overleaf
+  template:
+    metadata:
+      annotations:
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "overleaf.labels" . | nindent 8 }}
+        app.kubernetes.io/component: overleaf
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      # Service links would inject e.g. OVERLEAF_REDIS_PORT=tcp://... for a Service named
+      # "overleaf-redis", clashing with Overleaf's own configuration variables.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.mongodb.enabled }}
+        # Initialise the single-member replica set (idempotent) and wait until it has a primary.
+        - name: mongodb-init
+          image: "{{ .Values.mongodb.image.repository }}:{{ .Values.mongodb.image.tag }}"
+          imagePullPolicy: {{ .Values.mongodb.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: MONGO_HOST
+              value: {{ include "overleaf.mongodb.host" . | quote }}
+            - name: REPLICA_SET
+              value: {{ .Values.mongodb.replicaSetName | quote }}
+          command:
+            - bash
+            - -ec
+            - |
+              trap 'exit 143' TERM  # bash as PID 1 ignores SIGTERM otherwise
+              uri="mongodb://${MONGO_HOST}:27017/?directConnection=true"
+              until mongosh "$uri" --quiet --eval 'db.adminCommand({ ping: 1 }).ok' >/dev/null 2>&1; do
+                echo "waiting for MongoDB at ${MONGO_HOST}"; sleep 3
+              done
+              mongosh "$uri" --quiet --eval "
+                try {
+                  rs.status();
+                  print('replica set already initialised');
+                } catch (e) {
+                  if (e.codeName !== 'NotYetInitialized') throw e;
+                  printjson(rs.initiate({ _id: '${REPLICA_SET}', members: [{ _id: 0, host: '${MONGO_HOST}:27017' }] }));
+                }"
+              until [ "$(mongosh "$uri" --quiet --eval 'db.hello().isWritablePrimary')" = "true" ]; do
+                echo "waiting for replica set primary"; sleep 2
+              done
+              echo "MongoDB replica set ready"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+        {{- end }}
+        - name: wait-for-redis
+          image: {{ include "overleaf.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 33 # www-data
+            runAsGroup: 33
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: REDIS_HOST
+              value: {{ include "overleaf.redis.host" . | quote }}
+            - name: REDIS_PORT
+              value: {{ include "overleaf.redis.port" . | quote }}
+          command:
+            - bash
+            - -c
+            - |
+              trap 'exit 143' TERM  # bash as PID 1 ignores SIGTERM otherwise
+              until (exec 3<>"/dev/tcp/${REDIS_HOST}/${REDIS_PORT}") 2>/dev/null; do
+                echo "waiting for Redis at ${REDIS_HOST}:${REDIS_PORT}"; sleep 3
+              done
+              echo "Redis reachable"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+        {{- if .Values.texlive.enabled }}
+        # The first TeX Live installation (texlive-init Job) takes a while; compiles would fail without it.
+        - name: wait-for-texlive
+          image: {{ include "overleaf.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 33 # www-data
+            runAsGroup: 33
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - bash
+            - -c
+            - |
+              trap 'exit 143' TERM  # bash as PID 1 ignores SIGTERM otherwise
+              until [ -x /usr/local/texlive/current/bin/x86_64-linux/latexmk ]; do
+                echo "waiting for the TeX Live installation (texlive-init Job)"; sleep 30
+              done
+              echo "TeX Live ready: $(readlink /usr/local/texlive/current)"
+          volumeMounts:
+            - name: texlive
+              mountPath: /usr/local/texlive
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+        {{- end }}
+      containers:
+        - name: overleaf
+          image: {{ include "overleaf.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            - name: OVERLEAF_SITE_URL
+              value: {{ include "overleaf.siteUrl" . | quote }}
+            - name: OVERLEAF_APP_NAME
+              value: {{ .Values.appName | quote }}
+            {{- with .Values.navTitle }}
+            - name: OVERLEAF_NAV_TITLE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.adminEmail }}
+            - name: OVERLEAF_ADMIN_EMAIL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: OVERLEAF_BEHIND_PROXY
+              value: "true"
+            {{- if .Values.secureCookie }}
+            - name: OVERLEAF_SECURE_COOKIE
+              value: "true"
+            {{- end }}
+            - name: ENABLED_LINKED_FILE_TYPES
+              value: {{ .Values.enabledLinkedFileTypes | quote }}
+            - name: ENABLE_CONVERSIONS
+              value: {{ .Values.enableConversions | quote }}
+            - name: EMAIL_CONFIRMATION_DISABLED
+              value: {{ .Values.emailConfirmationDisabled | quote }}
+            - name: COMPILE_TIMEOUT
+              value: {{ .Values.compileTimeout | quote }}
+            - name: GIT_BRIDGE_ENABLED
+              value: "false"
+            {{- if .Values.texlive.enabled }}
+            # TeX Live from the shared volume ahead of the image's scheme-basic (/usr/local/bin symlinks).
+            # phusion's my_init passes PATH on to all services, including the CLSI that runs compiles.
+            - name: PATH
+              value: /usr/local/texlive/current/bin/x86_64-linux:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            - name: FONTCONFIG_FILE
+              value: /usr/local/texlive/fonts.conf
+            {{- end }}
+            # Extended CE reads this unconditionally on logout; upstream CE ignores it.
+            - name: EXTERNAL_AUTH
+              value: {{ ternary "oidc" "none" .Values.oidc.enabled | quote }}
+            {{- with .Values.oidc }}
+            {{- if .enabled }}
+            # --- OpenID Connect (Extended CE)
+            - name: OVERLEAF_OIDC_ISSUER
+              value: {{ .issuer | quote }}
+            - name: OVERLEAF_OIDC_AUTHORIZATION_URL
+              value: {{ .authorizationUrl | quote }}
+            - name: OVERLEAF_OIDC_TOKEN_URL
+              value: {{ .tokenUrl | quote }}
+            - name: OVERLEAF_OIDC_USER_INFO_URL
+              value: {{ .userInfoUrl | quote }}
+            - name: OVERLEAF_OIDC_LOGOUT_URL
+              value: {{ .logoutUrl | quote }}
+            - name: OVERLEAF_OIDC_CLIENT_ID
+              {{- if and .existingSecret .existingSecretClientIdKey }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .existingSecretClientIdKey }}
+              {{- else }}
+              value: {{ .clientId | quote }}
+              {{- end }}
+            - name: OVERLEAF_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (include "overleaf.secretName" $) }}
+                  key: {{ ternary .existingSecretClientSecretKey "oidc-client-secret" (not (empty .existingSecret)) }}
+            - name: OVERLEAF_OIDC_SCOPE
+              value: {{ .scope | quote }}
+            - name: OVERLEAF_OIDC_PROVIDER_ID
+              value: {{ .providerId | quote }}
+            {{- with .buttonLabel }}
+            - name: OVERLEAF_OIDC_IDENTITY_SERVICE_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            - name: OVERLEAF_OIDC_USER_ID_FIELD
+              value: {{ .userIdField | quote }}
+            {{- if not (kindIs "invalid" .allowedEmailDomains) }}
+            - name: OVERLEAF_OIDC_ALLOWED_EMAIL_DOMAINS
+              value: {{ .allowedEmailDomains | quote }}
+            {{- end }}
+            - name: OVERLEAF_OIDC_UPDATE_USER_DETAILS_ON_LOGIN
+              value: {{ .updateUserDetailsOnLogin | quote }}
+            {{- if and .adminClaim .adminClaimValue }}
+            - name: OVERLEAF_OIDC_IS_ADMIN_FIELD
+              value: {{ .adminClaim | quote }}
+            - name: OVERLEAF_OIDC_IS_ADMIN_FIELD_VALUE
+              value: {{ .adminClaimValue | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            # --- application secrets
+            - name: OVERLEAF_INVITE_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "overleaf.appSecretName" . }}
+                  key: invite-token-secret
+            - name: OVERLEAF_SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "overleaf.appSecretName" . }}
+                  key: session-secret
+            # --- MongoDB
+            - name: OVERLEAF_MONGO_URL
+              {{- if .Values.mongodb.enabled }}
+              value: {{ include "overleaf.mongodb.url" . | quote }}
+              {{- else if .Values.mongodb.externalUrlSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.mongodb.externalUrlSecret }}
+                  key: {{ .Values.mongodb.externalUrlSecretKey }}
+              {{- else }}
+              value: {{ .Values.mongodb.externalUrl | quote }}
+              {{- end }}
+            # --- Redis (OVERLEAF_REDIS_* for web/history-v1, REDIS_* for the other services)
+            - name: OVERLEAF_REDIS_HOST
+              value: {{ include "overleaf.redis.host" . | quote }}
+            - name: OVERLEAF_REDIS_PORT
+              value: {{ include "overleaf.redis.port" . | quote }}
+            - name: REDIS_HOST
+              value: {{ include "overleaf.redis.host" . | quote }}
+            - name: REDIS_PORT
+              value: {{ include "overleaf.redis.port" . | quote }}
+            {{- if include "overleaf.redis.hasPassword" . }}
+            - name: OVERLEAF_REDIS_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "overleaf.redis.passwordSecretName" . }}
+                  key: {{ include "overleaf.redis.passwordSecretKey" . }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "overleaf.redis.passwordSecretName" . }}
+                  key: {{ include "overleaf.redis.passwordSecretKey" . }}
+            {{- end }}
+            {{- if and (eq .Values.redis.mode "external") .Values.redis.external.tls }}
+            - name: OVERLEAF_REDIS_TLS
+              value: "true"
+            {{- end }}
+            {{- with .Values.email }}
+            {{- if .fromAddress }}
+            # --- Email
+            - name: OVERLEAF_EMAIL_FROM_ADDRESS
+              value: {{ .fromAddress | quote }}
+            {{- with .customFooter }}
+            - name: OVERLEAF_CUSTOM_EMAIL_FOOTER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .smtp.host }}
+            - name: OVERLEAF_EMAIL_SMTP_HOST
+              value: {{ .smtp.host | quote }}
+            - name: OVERLEAF_EMAIL_SMTP_PORT
+              value: {{ .smtp.port | quote }}
+            - name: OVERLEAF_EMAIL_SMTP_SECURE
+              value: {{ .smtp.secure | quote }}
+            - name: OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH
+              value: {{ .smtp.tlsRejectUnauthorized | quote }}
+            - name: OVERLEAF_EMAIL_SMTP_IGNORE_TLS
+              value: {{ .smtp.ignoreTLS | quote }}
+            {{- with .smtp.user }}
+            - name: OVERLEAF_EMAIL_SMTP_USER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if or .smtp.existingSecret .smtp.password }}
+            - name: OVERLEAF_EMAIL_SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .smtp.existingSecret | default (include "overleaf.secretName" $) }}
+                  key: {{ ternary .smtp.existingSecretKey "smtp-password" (not (empty .smtp.existingSecret)) }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/overleaf
+            {{- if .Values.texlive.enabled }}
+            - name: texlive
+              mountPath: /usr/local/texlive
+              readOnly: true
+            {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (printf "%s-data" (include "overleaf.fullname" .)) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.texlive.enabled }}
+        - name: texlive
+          persistentVolumeClaim:
+            claimName: {{ include "overleaf.texlive.claimName" . }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

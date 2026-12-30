@@ -1,0 +1,116 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+## Install
+
+```sh
+helm repo add danussi https://danussi.github.io/helm
+helm install overleaf danussi/overleaf -n overleaf --create-namespace \
+  --set httpRoute.enabled=true \
+  --set 'httpRoute.parentRefs[0].name=my-gateway' \
+  --set 'httpRoute.parentRefs[0].namespace=gateway-system' \
+  --set 'httpRoute.hostnames[0]=overleaf.example.com'
+```
+
+or from OCI: `helm install overleaf oci://ghcr.io/danussi/charts/overleaf -n overleaf --create-namespace ...`
+
+Then open `https://<host>/launchpad` to create the first admin account.
+
+## Architecture
+
+| Component | Default | Alternatives |
+|-----------|---------|--------------|
+| Overleaf CE (`sharelatex/sharelatex`) | Deployment, 1 replica, `Recreate` strategy, data PVC at `/var/lib/overleaf` | - |
+| MongoDB >= 8.0 | single-member replica set (StatefulSet), initialised by an init container | `mongodb.enabled=false` + `mongodb.externalUrl` |
+| Redis | `redis.mode=standalone`: StatefulSet with AOF persistence and a generated password | `operator` ([OpsTree redis-operator](https://github.com/OT-CONTAINER-KIT/redis-operator) `Redis` resource), `external` |
+| Exposure | Service only | `httpRoute` (Gateway API) or `ingress` |
+
+## Notes
+
+- **Secrets.** `OVERLEAF_INVITE_TOKEN_SECRET` (required since Overleaf 6.x), `OVERLEAF_SESSION_SECRET` and the Redis password
+  are generated on first install and reused on upgrades (via `lookup`). Tools that render without cluster access
+  (`helm template`, some GitOps setups) would regenerate them: set `secrets.existingSecret` or explicit values there.
+- **TLS.** Terminate TLS at your Gateway/Ingress. `secureCookie: true` (default) requires the site to be served over HTTPS.
+- **Scaling.** Overleaf CE is a single-instance application; do not increase replicas.
+- **Volumes.** StatefulSet volume sizes (`mongodb.persistence.size`, `redis.*.persistence.size`) can't be changed by
+  `helm upgrade`; resize the PVCs directly. All volumes are kept on `helm uninstall` by default.
+- **TeX Live.** The image ships only TeX Live `scheme-basic` (~150 packages; no TikZ, biblatex, siunitx, fontspec, ...).
+  Enable `texlive.enabled` to serve a full TeX Live from a shared volume instead, see below.
+- **SSO, LDAP, sandboxed compiles** are not part of upstream Community Edition. OpenID Connect is supported through the
+  [Extended Community Edition](https://github.com/yu-i-i/overleaf-cep) image, see below.
+
+## TeX Live on a shared volume
+
+```yaml
+texlive:
+  enabled: true
+  scheme: scheme-full            # or scheme-medium, scheme-small + extraPackages
+  persistence:
+    storageClass: cephfs         # ReadWriteMany
+  timeZone: Europe/Vienna
+  schedule: "30 3 * * *"
+```
+
+- A PVC (`<release>-texlive`, ReadWriteMany) holds the installation. The `texlive-init` Job installs it right after
+  `helm install` (scheme-full: 5+ GB download, ~30-60 min); the Overleaf pod waits for it in an init container.
+- The `texlive-update` CronJob runs `tlmgr update --self --all` on schedule. When CTAN publishes a new TeX Live
+  release (yearly), it installs the new year next to the old one, switches the `current` symlink and deletes the old
+  year - no image change needed. A run that fails midway is retried from scratch the next time.
+- Overleaf mounts the volume read-only at `/usr/local/texlive` and puts `current/bin` first in `PATH`. Font caches for
+  XeLaTeX (fontconfig, `FONTCONFIG_FILE`) and LuaLaTeX (luaotfload) are built by the Job.
+- Trigger an update by hand: `kubectl create job --from=cronjob/<release>-texlive-update texlive-manual`.
+- Logs: `kubectl logs job/<job name>`. Updates are in place; a compile running at that moment may fail once.
+
+## OpenID Connect (single sign-on)
+
+Upstream Overleaf CE has no SSO. The community-maintained
+[Extended Community Edition](https://github.com/yu-i-i/overleaf-cep) (`overleafcep/sharelatex`, same Overleaf version
+plus extensions) adds OIDC login, and this chart configures it via `oidc.*`:
+
+```yaml
+image:
+  repository: overleafcep/sharelatex
+  tag: 6.3.4-ext-v5.2   # matches appVersion 6.3.4
+oidc:
+  enabled: true
+  # values from https://<provider>/.well-known/openid-configuration
+  issuer: https://auth.example.com/application/o/overleaf/
+  authorizationUrl: https://auth.example.com/application/o/authorize/
+  tokenUrl: https://auth.example.com/application/o/token/
+  userInfoUrl: https://auth.example.com/application/o/userinfo/
+  logoutUrl: https://auth.example.com/application/o/overleaf/end-session/
+  clientId: <client id>
+  existingSecret: overleaf-oidc   # key: client-secret
+  buttonLabel: Log in with Example SSO
+```
+
+Behaviour:
+
+- Register **`<siteUrl>/oidc/login/callback`** as redirect URI at the provider.
+- On first login a user is created (restrict with `allowedEmailDomains`), or an existing Overleaf user with the same
+  email is linked. Restrict *who* may log in at the provider (e.g. Authentik application policy bindings).
+- Local password accounts, such as the first admin created at `/launchpad`, keep working - keep one as break-glass admin.
+- Admin rights from the provider: `adminClaim`/`adminClaimValue` compare one claim with a **string** (lists such as
+  `groups` don't match). When set, admin rights are granted and revoked on every OIDC login.
+
+### Authentik
+
+1. **Applications → Create with provider → OAuth2/OpenID**: client type *Confidential*, redirect URI (strict)
+   `https://overleaf.example.com/oidc/login/callback`, signing key set. The application slug determines the
+   issuer: `https://<authentik>/application/o/<slug>/`.
+2. Optional, admin rights from a group: create a **Scope Mapping** with scope name `overleaf` and expression
+   ```python
+   return {"overleaf_admin": "true" if ak_is_group_member(request.user, name="overleaf-admins") else "false"}
+   ```
+   add it to the provider's scopes, and set `oidc.scope: openid profile email overleaf`,
+   `oidc.adminClaim: overleaf_admin`, `oidc.adminClaimValue: "true"`.
+3. Bind a group/policy to the application to control who may log in.
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.valuesSection" . }}

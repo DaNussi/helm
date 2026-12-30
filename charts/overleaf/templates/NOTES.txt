@@ -1,0 +1,26 @@
+Overleaf Community Edition {{ .Chart.AppVersion }} is being deployed.
+
+The first start pulls a large image (~1.3 GB) and runs database migrations,
+so it can take several minutes until the pod is Ready:
+
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+
+URL: {{ include "overleaf.siteUrl" . }}
+{{- if not (or .Values.httpRoute.enabled .Values.ingress.enabled) }}
+
+No HTTPRoute/Ingress is configured. To try it locally:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "overleaf.fullname" . }} 8080:{{ .Values.service.port }}
+  then open http://localhost:8080/launchpad
+{{- end }}
+
+Create the first admin account at {{ include "overleaf.siteUrl" . }}/launchpad
+(only available while no admin exists). Additional admins can be created with:
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "overleaf.fullname" . }} -- \
+    bash -c 'cd /overleaf/services/web && node modules/server-ce-scripts/scripts/create-user.mjs --admin --email=you@example.com'
+{{- if .Values.persistence.retainOnUninstall }}
+
+Note: the data PVC is kept on `helm uninstall` (as are the MongoDB/Redis volumes).
+Delete them by hand to remove all data.
+{{- end }}

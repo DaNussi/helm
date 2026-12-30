@@ -1,0 +1,32 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $components := list }}
+{{- if .Values.mongodb.enabled }}{{ $components = append $components (dict "name" "mongodb" "port" 27017) }}{{ end }}
+{{- if eq .Values.redis.mode "standalone" }}{{ $components = append $components (dict "name" "redis" "port" 6379) }}{{ end }}
+{{- range $components }}
+---
+# Only the Overleaf pod may connect to {{ .name }}.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "overleaf.fullname" $ }}-{{ .name }}
+  labels:
+    {{- include "overleaf.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ .name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "overleaf.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ .name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "overleaf.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: overleaf
+      ports:
+        - port: {{ .port }}
+          protocol: TCP
+{{- end }}
+{{- end }}

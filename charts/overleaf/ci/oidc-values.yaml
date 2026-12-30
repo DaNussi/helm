@@ -1,0 +1,18 @@
+# chart-testing: Extended CE image with OpenID Connect (Authentik-style endpoints)
+image:
+  repository: overleafcep/sharelatex
+  tag: 6.3.4-ext-v5.2
+siteUrl: https://overleaf.example.com
+oidc:
+  enabled: true
+  issuer: https://auth.example.com/application/o/overleaf/
+  authorizationUrl: https://auth.example.com/application/o/authorize/
+  tokenUrl: https://auth.example.com/application/o/token/
+  userInfoUrl: https://auth.example.com/application/o/userinfo/
+  logoutUrl: https://auth.example.com/application/o/overleaf/end-session/
+  clientId: overleaf
+  clientSecret: secret
+  buttonLabel: Log in with Example SSO
+  scope: openid profile email overleaf
+  adminClaim: overleaf_admin
+  adminClaimValue: "true"

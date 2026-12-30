@@ -1,0 +1,10 @@
+# chart-testing: Redis via OpsTree redis-operator, Gateway API route
+redis:
+  mode: operator
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: gateway-system
+  hostnames:
+    - overleaf.example.com

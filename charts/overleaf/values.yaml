@@ -1,0 +1,394 @@
+# Default values for overleaf.
+
+# -- Override the chart name used in resource names
+nameOverride: ""
+# -- Override the full resource name prefix
+fullnameOverride: ""
+# -- Kubernetes cluster DNS domain (e.g. `cluster.local`), appended to the MongoDB replica set member hostname.
+# Empty relies on the pod's DNS search path, which works on any cluster
+clusterDomain: ""
+
+image:
+  # -- Overleaf image. Use `overleafcep/sharelatex` (Extended Community Edition) for `oidc`
+  repository: sharelatex/sharelatex
+  # -- Image tag. Defaults to the chart's appVersion. For the Extended CE use e.g. `6.3.4-ext-v5.2`
+  tag: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Image pull secrets for all pods
+imagePullSecrets: []
+
+# -- Public URL of the instance, e.g. `https://overleaf.example.com`.
+# If empty, it is derived from the first HTTPRoute/Ingress hostname (https), falling back to `http://localhost`.
+siteUrl: ""
+# -- Application name shown in the UI (`OVERLEAF_APP_NAME`)
+appName: Overleaf Community Edition
+# -- Title in the navigation bar (`OVERLEAF_NAV_TITLE`). Empty uses appName
+navTitle: ""
+# -- Contact address shown to users (`OVERLEAF_ADMIN_EMAIL`)
+adminEmail: ""
+# -- Mark session cookies as secure. Keep `true` when served over HTTPS (also behind a TLS-terminating proxy)
+secureCookie: true
+# -- Skip the email confirmation step for new accounts
+emailConfirmationDisabled: true
+# -- Generate project thumbnails/previews (`ENABLE_CONVERSIONS`)
+enableConversions: true
+# -- Linked file types users may add (`ENABLED_LINKED_FILE_TYPES`)
+enabledLinkedFileTypes: project_file,project_output_file
+# -- LaTeX compile timeout in seconds (`COMPILE_TIMEOUT`)
+compileTimeout: 180
+
+secrets:
+  # -- Use an existing Secret for the application secrets instead of generating them.
+  # It must contain the keys `invite-token-secret` and `session-secret`.
+  existingSecret: ""
+  # -- `OVERLEAF_INVITE_TOKEN_SECRET`: encrypts sharing link tokens. Generated (and kept across upgrades) if empty.
+  # Must stay stable - changing it invalidates existing share links.
+  inviteTokenSecret: ""
+  # -- `OVERLEAF_SESSION_SECRET`: signs session cookies. Generated (and kept across upgrades) if empty.
+  sessionSecret: ""
+
+email:
+  # -- Sender address (`OVERLEAF_EMAIL_FROM_ADDRESS`). Email is disabled while this is empty
+  fromAddress: ""
+  # -- Custom footer appended to emails
+  customFooter: ""
+  smtp:
+    # -- SMTP server host
+    host: ""
+    # -- SMTP server port
+    port: 587
+    # -- Use implicit TLS (port 465). For STARTTLS on 587 keep `false`
+    secure: false
+    # -- SMTP username
+    user: ""
+    # -- SMTP password (stored in the chart's Secret). Prefer `existingSecret`
+    password: ""
+    # -- Existing Secret containing the SMTP password
+    existingSecret: ""
+    # -- Key in `existingSecret` holding the SMTP password
+    existingSecretKey: smtp-password
+    # -- Reject SMTP servers with invalid TLS certificates
+    tlsRejectUnauthorized: true
+    # -- Do not use STARTTLS even if the server offers it
+    ignoreTLS: false
+
+# OpenID Connect login. Requires the Extended Community Edition image
+# (`image.repository: overleafcep/sharelatex`, https://github.com/yu-i-i/overleaf-cep);
+# upstream Community Edition has no SSO. Register `<siteUrl>/oidc/login/callback` as redirect URI at the provider.
+# Local password logins (e.g. the admin created via /launchpad) keep working.
+oidc:
+  # -- Enable "Log in with <provider>"
+  enabled: false
+  # -- Issuer URL (`issuer` in the provider's `.well-known/openid-configuration`)
+  issuer: ""
+  # -- Authorization endpoint (`authorization_endpoint`)
+  authorizationUrl: ""
+  # -- Token endpoint (`token_endpoint`)
+  tokenUrl: ""
+  # -- UserInfo endpoint (`userinfo_endpoint`)
+  userInfoUrl: ""
+  # -- End-session endpoint (`end_session_endpoint`), used to log out of the provider too
+  logoutUrl: ""
+  # -- OAuth client ID
+  clientId: ""
+  # -- OAuth client secret (stored in the chart's Secret). Prefer `existingSecret`
+  clientSecret: ""
+  # -- Existing Secret with the client credentials
+  existingSecret: ""
+  # -- Key in `existingSecret` holding the client ID. Empty uses `clientId`
+  existingSecretClientIdKey: ""
+  # -- Key in `existingSecret` holding the client secret
+  existingSecretClientSecretKey: client-secret
+  # -- Requested scopes. Add custom scopes here if the admin claim comes from one
+  scope: openid profile email
+  # -- Internal provider ID, stored with linked accounts. Don't change it after users have logged in
+  providerId: oidc
+  # -- Login button label. Empty shows "Log in with OIDC Provider"
+  buttonLabel: ""
+  # -- Profile field used as the stable external user ID (`id` = the `sub` claim, `email`, or `username`)
+  userIdField: id
+  # -- Comma-separated email domains (`*.` wildcards allowed) for which new accounts are created on first login.
+  # `null` allows all; `""` disables automatic account creation (admins create users, who then link by email)
+  allowedEmailDomains: null
+  # -- Overwrite the user's first/last name from the provider on every login
+  updateUserDetailsOnLogin: true
+  # -- Claim that grants admin rights when it equals `adminClaimValue` (string comparison; `email` compares the email).
+  # When both are set, admin rights are granted *and revoked* on every OIDC login. Leave empty to manage admins in Overleaf
+  adminClaim: ""
+  # -- Value of `adminClaim` that grants admin rights
+  adminClaimValue: ""
+
+# -- Extra environment variables for the Overleaf container (see https://github.com/overleaf/toolkit/blob/master/doc/configuration.md)
+extraEnv: []
+# -- Extra envFrom sources for the Overleaf container
+extraEnvFrom: []
+
+persistence:
+  # -- Persist Overleaf data (`/var/lib/overleaf`: project files, history, compiles). Strongly recommended
+  enabled: true
+  # -- Use an existing PVC
+  existingClaim: ""
+  # -- StorageClass. Empty uses the cluster default
+  storageClass: ""
+  # -- Access mode
+  accessMode: ReadWriteOnce
+  # -- Volume size
+  size: 20Gi
+  # -- PVC annotations
+  annotations: {}
+  # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`),
+  # like the MongoDB/Redis StatefulSet volumes. Delete it by hand to remove the data
+  retainOnUninstall: true
+
+# -- Overleaf container resources. LaTeX compiles run inside this container
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    memory: 4Gi
+
+# -- Pod annotations
+podAnnotations: {}
+# -- Pod labels
+podLabels: {}
+# -- Pod security context. Overleaf runs its services as root/www-data via runit and needs a writable root filesystem,
+# so it can't meet the `restricted` Pod Security Standard (it does meet `baseline`)
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+# -- Container security context
+securityContext: {}
+# -- Grace period so Overleaf can flush documents from Redis to MongoDB on shutdown
+terminationGracePeriodSeconds: 120
+# -- Node selector
+nodeSelector: {}
+# -- Tolerations
+tolerations: []
+# -- Affinity
+affinity: {}
+
+# -- Startup probe. Overleaf runs database migrations on start, which can take a while
+startupProbe:
+  httpGet:
+    path: /status
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 60
+# -- Liveness probe
+livenessProbe:
+  httpGet:
+    path: /status
+    port: http
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 6
+# -- Readiness probe
+readinessProbe:
+  httpGet:
+    path: /status
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+service:
+  # -- Service type
+  type: ClusterIP
+  # -- Service port
+  port: 80
+  # -- Service annotations
+  annotations: {}
+
+# Expose via Gateway API
+httpRoute:
+  # -- Create an HTTPRoute
+  enabled: false
+  # -- HTTPRoute annotations
+  annotations: {}
+  # -- Gateways to attach to
+  parentRefs: []
+  # - name: gateway
+  #   namespace: gateway-system
+  #   sectionName: https
+  # -- Hostnames. The first one is used to derive `siteUrl`
+  hostnames: []
+  # - overleaf.example.com
+
+ingress:
+  # -- Create an Ingress
+  enabled: false
+  # -- IngressClass name
+  className: ""
+  # -- Ingress annotations
+  annotations: {}
+  # -- Ingress hosts. The first one is used to derive `siteUrl` when no HTTPRoute is configured
+  hosts: []
+  # - overleaf.example.com
+  # -- Ingress TLS configuration
+  tls: []
+  # - secretName: overleaf-tls
+  #   hosts:
+  #     - overleaf.example.com
+
+mongodb:
+  # -- Deploy a single-member MongoDB replica set with the chart. Set `false` to use `mongodb.externalUrl`
+  enabled: true
+  # -- Connection string of an external MongoDB (>= 8.0, replica set required) when `enabled: false`
+  externalUrl: ""
+  # -- Existing Secret with the external connection string (overrides `externalUrl`)
+  externalUrlSecret: ""
+  # -- Key in `externalUrlSecret`
+  externalUrlSecretKey: mongodb-url
+  image:
+    # -- MongoDB image. Overleaf requires MongoDB >= 8.0
+    repository: mongo
+    # -- MongoDB image tag
+    tag: "8.0.40"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Replica set name. Overleaf needs a replica set (transactions)
+  replicaSetName: overleaf
+  # -- Database name
+  database: sharelatex
+  persistence:
+    # -- StorageClass. Empty uses the cluster default
+    storageClass: ""
+    # -- Volume size. Note: StatefulSet volumeClaimTemplates are immutable - resize the PVC directly
+    size: 10Gi
+  # -- MongoDB resources
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 2Gi
+  # -- Node selector
+  nodeSelector: {}
+  # -- Tolerations
+  tolerations: []
+  # -- Affinity
+  affinity: {}
+
+redis:
+  # -- How Redis is provided: `standalone` (StatefulSet in this chart), `operator`
+  # (an OpsTree redis-operator `Redis` resource, https://github.com/OT-CONTAINER-KIT/redis-operator)
+  # or `external`
+  mode: standalone
+
+  standalone:
+    image:
+      # -- Redis image
+      repository: redis
+      # -- Redis image tag
+      tag: "7.4.12"
+      # -- Image pull policy
+      pullPolicy: IfNotPresent
+    persistence:
+      # -- Persist Redis data (AOF)
+      enabled: true
+      # -- StorageClass. Empty uses the cluster default
+      storageClass: ""
+      # -- Volume size
+      size: 1Gi
+    # -- Redis resources
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
+
+  operator:
+    # -- Redis image used by the operator
+    image: quay.io/opstree/redis:v7.4.11
+    # -- Image pull policy
+    imagePullPolicy: IfNotPresent
+    # -- Pod security context for the Redis pod
+    podSecurityContext:
+      runAsUser: 1000
+      fsGroup: 1000
+    persistence:
+      # -- StorageClass. Empty uses the cluster default
+      storageClass: ""
+      # -- Volume size
+      size: 1Gi
+    # -- Redis resources
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
+
+  external:
+    # -- External Redis host
+    host: ""
+    # -- External Redis port
+    port: 6379
+    # -- External Redis password (stored in the chart's Secret). Prefer `existingSecret`
+    password: ""
+    # -- Existing Secret containing the external Redis password
+    existingSecret: ""
+    # -- Key in `existingSecret`
+    existingSecretKey: redis-password
+    # -- Connect with TLS
+    tls: false
+
+# TeX Live on a shared volume instead of the image's minimal `scheme-basic` (~150 packages).
+# A Job installs it once after install (5+ GB download for scheme-full, ~30-60 min), a CronJob updates it
+# (`tlmgr update --all`) and moves to the next TeX Live release each year. Overleaf mounts the volume read-only
+# at /usr/local/texlive and waits for the first installation before starting.
+texlive:
+  # -- Serve TeX Live from a shared, regularly updated volume
+  enabled: false
+  # -- TeX Live scheme (`scheme-full`, `scheme-medium`, `scheme-small`, ...)
+  scheme: scheme-full
+  # -- Additional packages/collections to install on top of the scheme, e.g. `[collection-langgerman]`
+  extraPackages: []
+  # -- CTAN repository. `mirror.ctan.org` redirects to a nearby mirror (pinned per run)
+  repository: https://mirror.ctan.org/systems/texlive/tlnet
+  # -- Update schedule (cron)
+  schedule: "30 3 * * *"
+  # -- Time zone of the schedule, e.g. `Europe/Vienna`. Empty uses the controller's time zone (usually UTC)
+  timeZone: ""
+  persistence:
+    # -- Use an existing PVC
+    existingClaim: ""
+    # -- StorageClass. Must support the access mode (e.g. CephFS, NFS). Empty uses the cluster default
+    storageClass: ""
+    # -- Access mode. The update Job and Overleaf may run on different nodes, so `ReadWriteMany`
+    accessMode: ReadWriteMany
+    # -- Volume size. scheme-full needs ~6 GiB; a yearly release switch briefly needs two installations
+    size: 15Gi
+    # -- PVC annotations
+    annotations: {}
+    # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`)
+    retainOnUninstall: false
+  job:
+    # -- Resources of the install/update Job
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 2Gi
+    # -- Maximum run time of one install/update in seconds
+    activeDeadlineSeconds: 21600
+    # -- Retries of a failed run
+    backoffLimit: 2
+    # -- Successful CronJob runs to keep
+    successfulJobsHistoryLimit: 1
+    # -- Failed CronJob runs to keep
+    failedJobsHistoryLimit: 2
+    # -- Node selector of the Job
+    nodeSelector: {}
+    # -- Tolerations of the Job
+    tolerations: []
+
+networkPolicy:
+  # -- Only allow the Overleaf pod to reach the bundled MongoDB and standalone Redis
+  enabled: true
