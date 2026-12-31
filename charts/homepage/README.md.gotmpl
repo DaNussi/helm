@@ -48,13 +48,13 @@ or from OCI: `helm install homepage oci://ghcr.io/danussi/charts/homepage -n hom
 
 ## Image updates
 
+Set `image.tag` to the new version. Fixed versions never change, so they are pulled with `IfNotPresent`.
+
 With the tag `latest` the image is pulled on every pod start. To load a new one:
 
 ```sh
 kubectl -n homepage rollout restart deployment/homepage
 ```
-
-Once a version is released, set `image.tag` to it. The pull policy then changes to `IfNotPresent`.
 
 {{ template "chart.maintainersSection" . }}
 

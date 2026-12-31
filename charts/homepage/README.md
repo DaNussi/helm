@@ -1,6 +1,6 @@
 # homepage
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 0.1.1](https://img.shields.io/badge/Version-0.1.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 Homepage of nussi.net and the 404 page for every unused *.nussi.net name.
 
@@ -48,13 +48,13 @@ or from OCI: `helm install homepage oci://ghcr.io/danussi/charts/homepage -n hom
 
 ## Image updates
 
+Set `image.tag` to the new version. Fixed versions never change, so they are pulled with `IfNotPresent`.
+
 With the tag `latest` the image is pulled on every pod start. To load a new one:
 
 ```sh
 kubectl -n homepage rollout restart deployment/homepage
 ```
-
-Once a version is released, set `image.tag` to it. The pull policy then changes to `IfNotPresent`.
 
 ## Maintainers
 
@@ -81,7 +81,7 @@ Once a version is released, set `image.tag` to it. The pull policy then changes 
 | httpRoute.parentRefs | list | `[{"name":"traefik-gateway","namespace":"traefik-system"}]` | Gateways both HTTPRoutes attach to. Set `sectionName` to use a single listener |
 | image.pullPolicy | string | `""` | Image pull policy. Empty: `Always` for the tag `latest`, otherwise `IfNotPresent` |
 | image.repository | string | `"docker.nussi.net/homelab/homepage"` | Image repository |
-| image.tag | string | `"latest"` | Image tag. Use a fixed version such as `1.0.0` once one is released |
+| image.tag | string | `"1.1.0"` | Image tag. `latest` follows every push to the website's `main` branch |
 | imagePullSecrets | list | `[]` | Existing pull secrets for the private Harbor project (type `kubernetes.io/dockerconfigjson`) |
 | ingress.annotations | object | `{"cert-manager.io/cluster-issuer":"cloudflare-issuer"}` | Ingress annotations. The cert-manager annotation issues the certificate in `ingress.tls` |
 | ingress.className | string | `"traefik"` | IngressClass name |
