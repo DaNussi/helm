@@ -4,8 +4,8 @@ replicaCount: 2
 image:
   # -- Image repository
   repository: docker.nussi.net/homelab/homepage
-  # -- Image tag. Use a fixed version such as `1.0.0` once one is released
-  tag: latest
+  # -- Image tag. `latest` follows every push to the website's `main` branch
+  tag: "1.1.0"
   # -- Image pull policy. Empty: `Always` for the tag `latest`, otherwise `IfNotPresent`
   pullPolicy: ""
 
