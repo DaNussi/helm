@@ -25,6 +25,33 @@ entries:
     urls:
     - https://github.com/DaNussi/helm/releases/download/hello-world-0.1.0/hello-world-0.1.0.tgz
     version: 0.1.0
+  homepage:
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: Initial release
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    created: "2026-12-31T08:59:40.278793858Z"
+    description: Homepage of nussi.net and the 404 page for every unused *.nussi.net
+      name.
+    digest: 03d70b4283385dcb6c113b1335aec9ad9c496adb1c465932d94919e4b7ea6b6c
+    home: https://nussi.net
+    keywords:
+    - website
+    - homepage
+    - nginx
+    maintainers:
+    - name: DaNussi
+      url: https://github.com/DaNussi
+    name: homepage
+    sources:
+    - https://github.com/DaNussi/helm/tree/main/charts/homepage
+    - https://github.com/DaNussi/www-nussi-net
+    type: application
+    urls:
+    - https://github.com/DaNussi/helm/releases/download/homepage-0.1.0/homepage-0.1.0.tgz
+    version: 0.1.0
   overleaf:
   - annotations:
       artifacthub.io/changes: |
@@ -90,4 +117,4 @@ entries:
     urls:
     - https://github.com/DaNussi/helm/releases/download/www-nussi-net-0.1.0/www-nussi-net-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-31T08:54:00.058113334Z"
+generated: "2026-12-31T08:59:40.278199865Z"
