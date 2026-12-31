@@ -63,4 +63,31 @@ entries:
     urls:
     - https://github.com/DaNussi/helm/releases/download/overleaf-0.1.0/overleaf-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-31T08:49:25.849950996Z"
+  www-nussi-net:
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: Initial release
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    created: "2026-12-31T08:54:00.059013698Z"
+    description: Homepage of nussi.net and the 404 page for every unused *.nussi.net
+      name.
+    digest: d31e1dae28af24be5b1f13bcba237f5c060de7876ffa220dbec7655885b6338d
+    home: https://nussi.net
+    keywords:
+    - website
+    - homepage
+    - nginx
+    maintainers:
+    - name: DaNussi
+      url: https://github.com/DaNussi
+    name: www-nussi-net
+    sources:
+    - https://github.com/DaNussi/helm/tree/main/charts/www-nussi-net
+    - https://github.com/DaNussi/www-nussi-net
+    type: application
+    urls:
+    - https://github.com/DaNussi/helm/releases/download/www-nussi-net-0.1.0/www-nussi-net-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-31T08:54:00.058113334Z"
