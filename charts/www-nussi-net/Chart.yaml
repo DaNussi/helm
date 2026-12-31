@@ -1,0 +1,22 @@
+apiVersion: v2
+name: www-nussi-net
+description: Homepage of nussi.net and the 404 page for every unused *.nussi.net name.
+type: application
+# Chart version - bump on every change (enforced by CI) and tag releases as `www-nussi-net-<version>`.
+version: 0.1.0
+home: https://nussi.net
+sources:
+  - https://github.com/DaNussi/helm/tree/main/charts/www-nussi-net
+  - https://github.com/DaNussi/www-nussi-net
+maintainers:
+  - name: DaNussi
+    url: https://github.com/DaNussi
+keywords:
+  - website
+  - homepage
+  - nginx
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial release

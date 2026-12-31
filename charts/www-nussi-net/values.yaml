@@ -1,0 +1,82 @@
+# -- Number of pods. The site is stateless, so any number works
+replicaCount: 2
+
+image:
+  # -- Image repository
+  repository: docker.nussi.net/homelab/homepage
+  # -- Image tag. Use a fixed version such as `1.0.0` once one is released
+  tag: latest
+  # -- Image pull policy. Empty: `Always` for the tag `latest`, otherwise `IfNotPresent`
+  pullPolicy: ""
+
+# -- Existing pull secrets for the private Harbor project (type `kubernetes.io/dockerconfigjson`)
+imagePullSecrets: []
+# - name: homepage-pull-secret
+
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full resource name
+fullnameOverride: ""
+
+# -- Extra pod annotations
+podAnnotations: {}
+
+# -- Container resources
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# -- Node selector. The image is built for amd64 only
+nodeSelector:
+  kubernetes.io/arch: amd64
+# -- Tolerations
+tolerations: []
+# -- Affinity
+affinity: {}
+
+service:
+  # -- Service port
+  port: 80
+
+# Gateway API routes. TLS is terminated by the Gateway's listeners.
+httpRoute:
+  # -- Create the HTTPRoute for the homepage
+  enabled: true
+  # -- Annotations for both HTTPRoutes
+  annotations: {}
+  # -- Gateways both HTTPRoutes attach to. Set `sectionName` to use a single listener
+  parentRefs:
+    - name: traefik-gateway
+      namespace: traefik-system
+  # -- Homepage hostnames. The image serves the homepage only for these two names.
+  # Names without a matching Gateway listener are ignored
+  hostnames:
+    - nussi.net
+    - www.nussi.net
+  catchAll:
+    # -- Create a second HTTPRoute that shows the 404 page on every unused name
+    enabled: true
+    # -- Wildcard hostnames. Routes with an exact hostname win over these
+    hostnames:
+      - "*.nussi.net"
+
+# Ingress for hostnames no Gateway listener covers: `*.nussi.net` doesn't include `nussi.net` itself.
+ingress:
+  # -- Create an Ingress
+  enabled: true
+  # -- IngressClass name
+  className: traefik
+  # -- Ingress annotations. The cert-manager annotation issues the certificate in `ingress.tls`
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-issuer
+  # -- Ingress hostnames. Don't put wildcards here, use `httpRoute.catchAll`
+  hosts:
+    - nussi.net
+  # -- Ingress TLS configuration
+  tls:
+    - secretName: nussi-net-tls
+      hosts:
+        - nussi.net

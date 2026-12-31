@@ -31,6 +31,7 @@ cosign verify ghcr.io/danussi/charts/<chart>:<version> \
 | Chart | Description |
 |-------|-------------|
 | [hello-world](charts/hello-world) | A hello-world Helm chart deploying a simple nginx web server. |
+| [www-nussi-net](charts/www-nussi-net) | Homepage of nussi.net and the 404 page for every unused `*.nussi.net` name. |
 
 ## Development
 
