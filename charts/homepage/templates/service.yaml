@@ -1,9 +1,9 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "www-nussi-net.fullname" . }}
+  name: {{ include "homepage.fullname" . }}
   labels:
-    {{- include "www-nussi-net.labels" . | nindent 4 }}
+    {{- include "homepage.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
   ports:
@@ -12,4 +12,4 @@ spec:
       targetPort: http
       protocol: TCP
   selector:
-    {{- include "www-nussi-net.selectorLabels" . | nindent 4 }}
+    {{- include "homepage.selectorLabels" . | nindent 4 }}

@@ -1,4 +1,4 @@
-# www-nussi-net
+# homepage
 
 ![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
@@ -14,8 +14,8 @@ The image is a static site on nginx that picks the response by `Host` header, so
 - A pull secret, because the Harbor project is private. Use a pull-only robot account:
 
   ```sh
-  kubectl create namespace www-nussi-net
-  kubectl -n www-nussi-net create secret docker-registry homepage-pull-secret \
+  kubectl create namespace homepage
+  kubectl -n homepage create secret docker-registry homepage-pull-secret \
     --docker-server=docker.nussi.net --docker-username='<robot account>' --docker-password='<token>'
   ```
 
@@ -23,11 +23,11 @@ The image is a static site on nginx that picks the response by `Host` header, so
 
 ```sh
 helm repo add danussi https://danussi.github.io/helm
-helm install www-nussi-net danussi/www-nussi-net -n www-nussi-net \
+helm install homepage danussi/homepage -n homepage \
   --set 'imagePullSecrets[0].name=homepage-pull-secret'
 ```
 
-or from OCI: `helm install www-nussi-net oci://ghcr.io/danussi/charts/www-nussi-net -n www-nussi-net ...`
+or from OCI: `helm install homepage oci://ghcr.io/danussi/charts/homepage -n homepage ...`
 
 ## Routing and TLS
 
@@ -51,7 +51,7 @@ or from OCI: `helm install www-nussi-net oci://ghcr.io/danussi/charts/www-nussi-
 With the tag `latest` the image is pulled on every pod start. To load a new one:
 
 ```sh
-kubectl -n www-nussi-net rollout restart deployment/www-nussi-net
+kubectl -n homepage rollout restart deployment/homepage
 ```
 
 Once a version is released, set `image.tag` to it. The pull policy then changes to `IfNotPresent`.
@@ -64,7 +64,7 @@ Once a version is released, set `image.tag` to it. The pull policy then changes 
 
 ## Source Code
 
-* <https://github.com/DaNussi/helm/tree/main/charts/www-nussi-net>
+* <https://github.com/DaNussi/helm/tree/main/charts/homepage>
 * <https://github.com/DaNussi/www-nussi-net>
 
 ## Values

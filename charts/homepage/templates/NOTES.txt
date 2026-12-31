@@ -8,5 +8,5 @@ Homepage: {{ range .Values.httpRoute.hostnames }}https://{{ . }} {{ end }}
 
 The tag is `latest`. To load a new image, restart the pods:
 
-  kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ include "www-nussi-net.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ include "homepage.fullname" . }}
 {{- end }}
