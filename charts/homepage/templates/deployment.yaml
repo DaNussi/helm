@@ -1,14 +1,14 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "www-nussi-net.fullname" . }}
+  name: {{ include "homepage.fullname" . }}
   labels:
-    {{- include "www-nussi-net.labels" . | nindent 4 }}
+    {{- include "homepage.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
-      {{- include "www-nussi-net.selectorLabels" . | nindent 6 }}
+      {{- include "homepage.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       {{- with .Values.podAnnotations }}
@@ -16,7 +16,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       labels:
-        {{- include "www-nussi-net.labels" . | nindent 8 }}
+        {{- include "homepage.labels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -30,7 +30,7 @@ spec:
       containers:
         - name: nginx
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ include "www-nussi-net.pullPolicy" . }}
+          imagePullPolicy: {{ include "homepage.pullPolicy" . }}
           securityContext:
             runAsNonRoot: true
             runAsUser: 101

@@ -2,9 +2,9 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "www-nussi-net.fullname" . }}
+  name: {{ include "homepage.fullname" . }}
   labels:
-    {{- include "www-nussi-net.labels" . | nindent 4 }}
+    {{- include "homepage.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -26,7 +26,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "www-nussi-net.fullname" $ }}
+                name: {{ include "homepage.fullname" $ }}
                 port:
                   name: http
     {{- end }}

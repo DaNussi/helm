@@ -1,10 +1,10 @@
-{{- define "www-nussi-net.httpRoute" -}}
+{{- define "homepage.httpRoute" -}}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: {{ .name }}
   labels:
-    {{- include "www-nussi-net.labels" .root | nindent 4 }}
+    {{- include "homepage.labels" .root | nindent 4 }}
   {{- with .root.Values.httpRoute.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -21,15 +21,15 @@ spec:
             type: PathPrefix
             value: /
       backendRefs:
-        - name: {{ include "www-nussi-net.fullname" .root }}
+        - name: {{ include "homepage.fullname" .root }}
           port: {{ .root.Values.service.port }}
 {{- end }}
-{{- $name := include "www-nussi-net.fullname" . }}
+{{- $name := include "homepage.fullname" . }}
 {{- if .Values.httpRoute.enabled }}
-{{ include "www-nussi-net.httpRoute" (dict "root" . "name" $name "hostnames" .Values.httpRoute.hostnames "valuePath" "httpRoute.hostnames") }}
+{{ include "homepage.httpRoute" (dict "root" . "name" $name "hostnames" .Values.httpRoute.hostnames "valuePath" "httpRoute.hostnames") }}
 {{- end }}
 {{- if .Values.httpRoute.catchAll.enabled }}
 ---
 # HTTPRoute has no priority field: an exact hostname always wins over a wildcard.
-{{ include "www-nussi-net.httpRoute" (dict "root" . "name" (printf "%s-catch-all" $name) "hostnames" .Values.httpRoute.catchAll.hostnames "valuePath" "httpRoute.catchAll.hostnames") }}
+{{ include "homepage.httpRoute" (dict "root" . "name" (printf "%s-catch-all" $name) "hostnames" .Values.httpRoute.catchAll.hostnames "valuePath" "httpRoute.catchAll.hostnames") }}
 {{- end }}
