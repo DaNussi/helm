@@ -29,7 +29,7 @@ jobs:
 
       - uses: azure/setup-helm@v5
 
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
 
       - name: Parse tag
         id: tag
