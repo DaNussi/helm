@@ -1,0 +1,12 @@
+{{- if .Values.httpRoute.enabled }}
+Homepage: {{ range .Values.httpRoute.hostnames }}https://{{ . }} {{ end }}
+{{- end }}
+{{- if .Values.httpRoute.catchAll.enabled }}
+404 page: {{ join ", " .Values.httpRoute.catchAll.hostnames }}
+{{- end }}
+{{- if eq (toString .Values.image.tag) "latest" }}
+
+The tag is `latest`. To load a new image, restart the pods:
+
+  kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ include "www-nussi-net.fullname" . }}
+{{- end }}

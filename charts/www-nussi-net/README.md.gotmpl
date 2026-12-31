@@ -1,0 +1,63 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+The image is a static site on nginx that picks the response by `Host` header, so all routes go to the same Service.
+
+## Requirements
+
+- Gateway API CRDs and a Gateway with a `*.nussi.net` listener and certificate (`httpRoute.parentRefs`, by default
+  `traefik-gateway` in `traefik-system`).
+- Traefik's Ingress provider and cert-manager with the ClusterIssuer `cloudflare-issuer`, for `nussi.net` itself.
+- A pull secret, because the Harbor project is private. Use a pull-only robot account:
+
+  ```sh
+  kubectl create namespace www-nussi-net
+  kubectl -n www-nussi-net create secret docker-registry homepage-pull-secret \
+    --docker-server=docker.nussi.net --docker-username='<robot account>' --docker-password='<token>'
+  ```
+
+## Install
+
+```sh
+helm repo add danussi https://danussi.github.io/helm
+helm install www-nussi-net danussi/www-nussi-net -n www-nussi-net \
+  --set 'imagePullSecrets[0].name=homepage-pull-secret'
+```
+
+or from OCI: `helm install www-nussi-net oci://ghcr.io/danussi/charts/www-nussi-net -n www-nussi-net ...`
+
+## Routing and TLS
+
+| Name | Resource | TLS |
+|------|----------|-----|
+| `www.nussi.net` | HTTPRoute | `*.nussi.net` certificate of the Gateway |
+| every unused `*.nussi.net` name | HTTPRoute `<release>-catch-all` | `*.nussi.net` certificate of the Gateway |
+| `nussi.net` | Ingress | own certificate from cert-manager (`ingress.tls`) |
+
+- **`nussi.net` needs the Ingress** because a `*.nussi.net` listener or certificate doesn't include the bare domain.
+  Alternatively, add listeners for `nussi.net` to the Gateway and set `ingress.enabled=false`. The HTTPRoute already
+  lists the name.
+- **The catch-all has the lowest priority** because an exact hostname always wins over a wildcard. HTTPRoute has no
+  priority field. One exception in Traefik 3.8: it compares hostname lengths, so a one-character name such as
+  `x.nussi.net` ties with `*.nussi.net` and can show the 404 page. Use names with two or more characters.
+- **Don't replace the catch-all with an IngressRoute or Ingress.** Traefik 3.8 gives requests for `*.nussi.net` to the
+  Gateway listener first, so it would never be reached.
+
+## Image updates
+
+With the tag `latest` the image is pulled on every pod start. To load a new one:
+
+```sh
+kubectl -n www-nussi-net rollout restart deployment/www-nussi-net
+```
+
+Once a version is released, set `image.tag` to it. The pull policy then changes to `IfNotPresent`.
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.valuesSection" . }}

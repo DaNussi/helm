@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "www-nussi-net.fullname" . }}
+  labels:
+    {{- include "www-nussi-net.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "www-nussi-net.selectorLabels" . | nindent 4 }}
