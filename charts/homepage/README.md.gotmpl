@@ -10,6 +10,7 @@ The image is a static site on nginx that picks the response by `Host` header, so
 
 - Gateway API CRDs and a Gateway with a `*.nussi.net` listener and certificate (`httpRoute.parentRefs`, by default
   `traefik-gateway` in `traefik-system`).
+- Traefik's CRDs, for the error page middleware (`errorPages.enabled`).
 - Traefik's Ingress provider and cert-manager with the ClusterIssuer `cloudflare-issuer`, for `nussi.net` itself.
 - A pull secret, because the Harbor project is private. Use a pull-only robot account:
 
@@ -45,6 +46,63 @@ or from OCI: `helm install homepage oci://ghcr.io/danussi/charts/homepage -n hom
   `x.nussi.net` ties with `*.nussi.net` and can show the 404 page. Use names with two or more characters.
 - **Don't replace the catch-all with an IngressRoute or Ingress.** Traefik 3.8 gives requests for `*.nussi.net` to the
   Gateway listener first, so it would never be reached.
+
+## Error pages for other services
+
+The chart creates the Traefik middleware `<fullname>-error-pages`. A route that uses it shows an error page instead of
+the service's 502, 503 and 504 responses. Put it first in the route's list. The examples assume the release `homepage` in
+the namespace `homepage`.
+
+**IngressRoute** (from another namespace this needs `providers.kubernetesCRD.allowCrossNamespace: true` in Traefik):
+
+```yaml
+middlewares:
+  - name: homepage-error-pages
+    namespace: homepage
+```
+
+**Ingress**:
+
+```yaml
+annotations:
+  traefik.ingress.kubernetes.io/router.middlewares: homepage-homepage-error-pages@kubernetescrd
+```
+
+**HTTPRoute**: a route can only use a middleware in its own namespace, so create one there that points to this chart's
+Service. This needs `allowCrossNamespace` too.
+
+```yaml
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: error-pages
+  namespace: my-app
+spec:
+  errors:
+    status: ["502-504"]
+    query: "/{status}.html"
+    service:
+      name: homepage
+      namespace: homepage
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+# ...
+spec:
+  rules:
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: error-pages
+```
+
+- Leave out services whose clients read the body of 502-504 responses, such as some APIs.
+- Set `allowEmptyServices: true` for Traefik's `kubernetesCRD` and `kubernetesIngress` providers. Otherwise a service
+  without running pods may show the 404 page instead of the 503.
+- The pages load their script from `https://nussi.net/assets/`. Don't remove the `Access-Control-Allow-Origin` header there.
 
 ## Image updates
 

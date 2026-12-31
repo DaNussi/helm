@@ -1,0 +1,17 @@
+{{- if .Values.errorPages.enabled }}
+# For the routes of other services, not for the website's own routes.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ include "homepage.fullname" . }}-error-pages
+  labels:
+    {{- include "homepage.labels" . | nindent 4 }}
+spec:
+  errors:
+    status:
+      {{- required "errorPages.status is required" (.Values.errorPages.status | default nil) | toYaml | nindent 6 }}
+    query: "/{status}.html"
+    service:
+      name: {{ include "homepage.fullname" . }}
+      port: {{ .Values.service.port }}
+{{- end }}
