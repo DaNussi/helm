@@ -5,7 +5,7 @@ image:
   # -- Image repository
   repository: docker.nussi.net/homelab/homepage
   # -- Image tag. `latest` follows every push to the website's `main` branch
-  tag: "1.1.0"
+  tag: "1.2.0"
   # -- Image pull policy. Empty: `Always` for the tag `latest`, otherwise `IfNotPresent`
   pullPolicy: ""
 
@@ -62,6 +62,15 @@ httpRoute:
     # -- Wildcard hostnames. Routes with an exact hostname win over these
     hostnames:
       - "*.nussi.net"
+
+# Traefik middleware for the routes of other services: replaces their 502-504 responses with an error page.
+errorPages:
+  # -- Create the middleware `<fullname>-error-pages`. It does nothing until a route uses it
+  enabled: true
+  # -- Status codes to replace. Leave out 500, or Traefik replaces the services' own error responses.
+  # The image has pages for 500 to 505
+  status:
+    - "502-504"
 
 # Ingress for hostnames no Gateway listener covers: `*.nussi.net` doesn't include `nussi.net` itself.
 ingress:

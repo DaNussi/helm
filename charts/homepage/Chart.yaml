@@ -3,7 +3,7 @@ name: homepage
 description: Homepage of nussi.net and the 404 page for every unused *.nussi.net name.
 type: application
 # Chart version - bump on every change (enforced by CI) and tag releases as `homepage-<version>`.
-version: 0.1.1
+version: 0.2.0
 home: https://nussi.net
 sources:
   - https://github.com/DaNussi/helm/tree/main/charts/homepage
@@ -18,5 +18,7 @@ keywords:
 annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/changes: |
+    - kind: added
+      description: Traefik middleware that shows error pages for other services (errorPages)
     - kind: changed
-      description: Default image tag is 1.1.0 instead of latest
+      description: Default image tag is 1.2.0
