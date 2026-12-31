@@ -25,4 +25,42 @@ entries:
     urls:
     - https://github.com/DaNussi/helm/releases/download/hello-world-0.1.0/hello-world-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-14T18:38:31.058953263Z"
+  overleaf:
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: Initial release
+      artifacthub.io/images: |
+        - name: overleaf
+          image: sharelatex/sharelatex:6.3.4
+        - name: mongodb
+          image: mongo:8.0.40
+        - name: redis
+          image: redis:7.4.12
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    appVersion: 6.3.4
+    created: "2026-12-31T08:49:25.851185639Z"
+    description: Overleaf Community Edition - a collaborative, self-hosted LaTeX editor
+      - with bundled MongoDB and Redis.
+    digest: 5da6fd6d113bd992116dbfcd63aa1f3d5ab2455c82e6be0814f00db37dc044b7
+    home: https://github.com/DaNussi/helm/tree/main/charts/overleaf
+    keywords:
+    - overleaf
+    - sharelatex
+    - latex
+    - tex
+    - editor
+    maintainers:
+    - name: DaNussi
+      url: https://github.com/DaNussi
+    name: overleaf
+    sources:
+    - https://github.com/DaNussi/helm/tree/main/charts/overleaf
+    - https://github.com/overleaf/overleaf
+    - https://github.com/overleaf/toolkit
+    type: application
+    urls:
+    - https://github.com/DaNussi/helm/releases/download/overleaf-0.1.0/overleaf-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-31T08:49:25.849950996Z"
