@@ -28,6 +28,34 @@ entries:
   homepage:
   - annotations:
       artifacthub.io/changes: |
+        - kind: added
+          description: Traefik middleware that shows error pages for other services (errorPages)
+        - kind: changed
+          description: Default image tag is 1.2.0
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    created: "2026-12-31T14:33:51.07603993Z"
+    description: Homepage of nussi.net and the 404 page for every unused *.nussi.net
+      name.
+    digest: fa7dedd27fd909915ed30d71a8a016be442ff61e3f72ca1d684f09da4270d30b
+    home: https://nussi.net
+    keywords:
+    - website
+    - homepage
+    - nginx
+    maintainers:
+    - name: DaNussi
+      url: https://github.com/DaNussi
+    name: homepage
+    sources:
+    - https://github.com/DaNussi/helm/tree/main/charts/homepage
+    - https://github.com/DaNussi/www-nussi-net
+    type: application
+    urls:
+    - https://github.com/DaNussi/helm/releases/download/homepage-0.2.0/homepage-0.2.0.tgz
+    version: 0.2.0
+  - annotations:
+      artifacthub.io/changes: |
         - kind: changed
           description: Default image tag is 1.1.0 instead of latest
       artifacthub.io/license: Apache-2.0
@@ -116,4 +144,4 @@ entries:
     urls:
     - https://github.com/DaNussi/helm/releases/download/overleaf-0.1.0/overleaf-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-31T13:14:27.827574782Z"
+generated: "2026-12-31T14:33:51.07553637Z"
